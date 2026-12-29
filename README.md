@@ -1,2 +1,3 @@
-# faiz-soku
-What happens to a bank's net interest income when rates move? Python, SQL
+# Faiz Şoku
+
+Faiz değişirse bankanın net faiz gelirine ne olur? Yapım aşamasında.

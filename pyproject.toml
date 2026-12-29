@@ -1,0 +1,19 @@
+[project]
+name = "faiz-soku"
+version = "0.1.0"
+description = "Faiz değişirse bankanın net faiz gelirine ne olur?"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
