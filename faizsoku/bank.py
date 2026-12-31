@@ -16,8 +16,8 @@ class Assumptions:
 
     deposit_beta: float = 1.0
     # Kart faizinin tavanını TCMB belirliyor. Politika faizi %50'den %36'ya inerken aylık tavan sadece
-    # 0,17 puan (yılda yaklaşık 2 puan) indi, yani değişimin %15'i yansıdı. Bakiyenin de yaklaşık %40'ı faiz ödüyor:
-    # 0,15 x 0,40 = 0,06.
+    # 0,17 puan (yılda yaklaşık 2 puan) indi, yani değişimin %15'i yansıdı.
+    # Bakiyenin de yaklaşık %40'ı faiz ödüyor: 0,15 x 0,40 = 0,06.
     card_beta: float = 0.06
     # Hazine'nin TL iç borcunun %35'i değişken faizli (8,3 trilyonun 2,9'u, Kasım 2026)
     floating_securities: float = 0.35
