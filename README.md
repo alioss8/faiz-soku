@@ -1,27 +1,95 @@
-# Faiz Şoku
+# Faiz Şoku (Rate Shock)
 
-Faiz değişirse bankanın net faiz gelirine ne olur? Yapım aşamasında.
+**English** · [Türkçe](README.tr.md)
 
-## Veri
+What happens to banks' net interest income in Türkiye if interest rates move? Drag a slider and see the answer, calculated from the banking regulator's public data.
 
-```bash
-python -m faizsoku.update --db data/bddk.db
+**Live:** [faiz-soku.vercel.app](https://faiz-soku.vercel.app) (in Turkish) · **What I learned:** [blog post](https://www.aliosmanilik.dev/blog/faiz-soku) (in Turkish)
+
+![If rates fall by 7 points, net interest income rises by 38 billion TL in the first 12 months. Below: the effect per item and per month.](docs/images/ekran.png)
+
+For foreign-owned deposit banks, TL side, November 2026, in the first 12 months:
+
+| Rates | Net interest income (now about 800 billion TL a year) |
+|---|---|
+| +5 points | about −27 billion TL |
+| −7 points (close to the market's 12-month expectation) | about +38 billion TL |
+
+## How it works
+
+```
+BDDK Monthly Bulletin ──► fetch ──► checks ──► SQLite
+                                                 │
+                                   assumptions ──┤
+                                                 ▼
+                              items ("when does its rate reset?")
+                                                 │
+                                                 ▼
+                 Next.js screen ◄── FastAPI ◄── net interest income
 ```
 
-[BDDK Aylık Bülten](https://www.bddk.org.tr/BultenAylik/)'den bilanço, kâr-zarar, kredi ve mevduat vade tablolarını 2021'den bugüne çekip SQLite dosyasına yazar. Anahtar gerekmez. İlk çalıştırma yaklaşık 5 dakika, sonrakiler birkaç saniye sürer.
+Every item on the balance sheet gets one question: **when does its rate reset?** Until then it earns or pays the old rate, afterwards the new one. The difference between assets and liabilities is the effect on net interest income.
 
-## Çalıştırma
+| File | Job |
+|---|---|
+| [`faizsoku/bddk.py`](faizsoku/bddk.py) | Downloads the tables |
+| [`faizsoku/checks.py`](faizsoku/checks.py) | Decides whether the data can be trusted |
+| [`faizsoku/bank.py`](faizsoku/bank.py) | Turns the data into items; all assumptions live here |
+| [`faizsoku/nii.py`](faizsoku/nii.py) | The calculation: no files, network or database |
+| [`api/index.py`](api/index.py) | FastAPI endpoint used by the screen |
 
-Python 3.12+, Node 22 ve pnpm gerekir. İki ayrı terminalde:
+## Problems in the data
+
+- **Row numbers move.** Line 18 of the loan table was "Total loans" in 2021 and "Loans to non-residents" from January 2022. Reading by number would give a wrong result without an error, so rows are looked up by name.
+- **Maturity means maturity at opening.** The deposit table does not show how much time is left. A deposit opened for three months is spread evenly over the next three.
+- **Income and balances are not grouped the same way.** By type, consumer loans appear to earn 29% and other loans 73%. The model uses the average for all loans, 35%.
+- **One table has no date.** The ratio table does not say which month it belongs to. Its demand deposit ratio is recalculated from the deposit table and compared; it matched in all 71 months.
+
+A month that fails a check is reported and not written.
+
+## Assumptions
+
+BDDK does not publish these. The first four can be changed on the screen.
+
+| Assumption | Value | Basis |
+|---|---|---|
+| Deposit rates follow the market | 100% | None; a cautious choice |
+| All commercial loans reset within | 6 months | None; the data does not say |
+| Share of floating-rate bonds | 35% | Their share in the Treasury's TL domestic debt |
+| Card income follows the market | 6% | The central bank's cap barely follows the policy rate, and part of the balance pays no interest |
+| Installment loans reset within | 12 months (short), 36 months (long) | Maturity groups in the loan table |
+| Fixed-rate bonds reset within | 90 months | Twice the average remaining maturity BDDK reports |
+
+## How far to trust it
+
+- The model starts at 798 billion TL a year; the banks' last three months, annualised, give 805. This only shows that nothing large is missing, because the average rates come from the same figures.
+- The independent check is the ratio of assets to liabilities that reset within 3 months: 112% in the model, 121% from BDDK. BDDK's figure includes foreign currency.
+- Foreign currency and swap costs are not included.
+- The balance sheet does not grow, and the rate moves on day one by the same amount at every maturity.
+
+This is a model built for learning, not investment advice.
+
+## Run it
+
+You need Python 3.12+, Node 22 and pnpm. In two terminals:
 
 ```bash
 pip install fastapi uvicorn
-uvicorn api.index:app --reload
+uvicorn api.index:app --reload      # API docs: localhost:8000/api/py/docs
 ```
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev                            # localhost:3000
 ```
 
-Site http://localhost:3000, API dokümanı http://localhost:8000/api/py/docs adresinde açılır.
+Tests, and updating the data (no API key needed):
+
+```bash
+pip install httpx pytest ruff
+pytest && ruff check .
+pnpm test && pnpm typecheck
+python -m faizsoku.update --db data/bddk.db
+```
+
+Built with Python, FastAPI, SQLite, Next.js and TypeScript. I built it with Claude, which wrote most of the code.
