@@ -2,6 +2,7 @@
 from dataclasses import asdict
 
 from faizsoku.bank import NET_INTEREST, SENSITIVE_RATIO, Assumptions, Bulletin, build_items, impact_by_name
+from faizsoku.explain import explain
 from faizsoku.nii import Side, monthly_nii, nii, nim
 
 BILLION = 1000  # BDDK milyon TL veriyor
@@ -16,7 +17,7 @@ def run(bulletin: Bulletin, shock_bp: float, assumptions: Assumptions) -> dict:
     amounts: dict[str, float] = {}
     for i in items:
         amounts[i.name] = amounts.get(i.name, 0) + i.amount
-    return {
+    result = {
         "period": bulletin.period,
         "shock_bp": shock_bp,
         "base": base / BILLION,
@@ -34,6 +35,8 @@ def run(bulletin: Bulletin, shock_bp: float, assumptions: Assumptions) -> dict:
         "reported": bulletin.yearly_flow(NET_INTEREST) / BILLION,
         "assumptions": asdict(assumptions),
     }
+    result["explanation"] = explain(result)
+    return result
 
 
 def sensitive_ratio(items, within: int) -> float:

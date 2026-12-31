@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bar, domain } from "./chart";
-import { percent, periodName, signed } from "./format";
+import { percent, periodName, points, signed } from "./format";
+import { describe as describeReading } from "./reading";
 
 describe("sayı yazımı", () => {
   it("artı ve eksiyi açıkça yazar", () => {
@@ -12,7 +13,18 @@ describe("sayı yazımı", () => {
     expect(signed(0.04, 1)).toBe("0");
   });
   it("yüzdeyi Türkçe yazar", () => expect(percent(15.63)).toBe("%15,6"));
+  it("puanı gereken kadar basamakla yazar", () => {
+    expect([5, -2.5, 0.25, 0].map(points)).toEqual(["+5 puan", "−2,5 puan", "+0,25 puan", "0 puan"]);
+  });
   it("dönemi adıyla yazar", () => expect(periodName("2026-11")).toBe("Kasım 2026"));
+});
+
+describe("sorudan anlaşılan", () => {
+  it("yalnızca değişen ayarları sayar, sıfırı atlamaz", () => {
+    expect(describeReading({ shock_bp: -500, deposit_beta: 0 })).toBe(
+      "faiz −5 puan, mevduat faizi değişimin %0 kadarını izliyor",
+    );
+  });
 });
 
 describe("çubuklar", () => {

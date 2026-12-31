@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Comment } from "@/components/Comment";
+import { Ask } from "@/components/Ask";
 import { ItemBars } from "@/components/ItemBars";
 import { MonthlyColumns } from "@/components/MonthlyColumns";
 import { Slider } from "@/components/Slider";
-import { percent, periodName, plain, signed } from "@/lib/format";
+import { percent, periodName, plain, points, signed } from "@/lib/format";
 import { DEFAULTS, fetchScenario, type Inputs, MARKET_EXPECTATION_BP, type Scenario } from "@/lib/scenario";
 
 const PRESETS = [
@@ -59,6 +59,11 @@ export function Simulator() {
         </p>
       </header>
 
+      <Ask
+        shockBp={inputs.shock_bp}
+        onRead={(changes) => setInputs((old) => ({ ...old, ...changes }))}
+      />
+
       <section className="card shock" aria-label="Senaryo">
         <div className="shock-control">
           <Slider
@@ -67,7 +72,7 @@ export function Simulator() {
             min={-15}
             max={15}
             step={0.5}
-            format={(v) => `${signed(v, v % 1 ? 1 : 0)} puan`}
+            format={points}
             onChange={(v) => set("shock_bp")(Math.round(v * 100))}
             large
           />
@@ -116,6 +121,17 @@ export function Simulator() {
         </div>
       </section>
 
+      {result && result.explanation.length > 0 && (
+        <section className="card">
+          <h2>Neden böyle?</h2>
+          <ul>
+            {result.explanation.map((sentence) => (
+              <li key={sentence}>{sentence}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {result && (
         <div className="charts">
           <section className="card">
@@ -130,9 +146,6 @@ export function Simulator() {
           </section>
         </div>
       )}
-
-      {/* key: senaryo değişince eski yorum ekranda kalmasın */}
-      {result && result.change !== 0 && <Comment key={JSON.stringify(inputs)} inputs={inputs} />}
 
       <section className="card">
         <div className="title-row">
