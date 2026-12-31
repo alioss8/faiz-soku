@@ -6,6 +6,7 @@ from faizsoku.checks import (
     currency_sum_problems,
     missing_periods,
     periods_between,
+    ratio_problems,
 )
 
 
@@ -47,3 +48,23 @@ def test_balance_sheet_must_balance():
 
 def test_missing_total_line_is_found():
     assert "eksik" in balance_problems(row(ASSETS, 60, 40, 100, 26))[0]
+
+
+def ratio_month(ratio):
+    def cell(table, line, column, value):
+        return Cell("2026-11", "sektor", table, 1, line, column, value)
+
+    return [
+        cell("mevduat_vade", "TOPLAM MEVDUAT", "Vadesiz", 2393579),
+        cell("mevduat_vade", "TOPLAM MEVDUAT", "Toplam", 6691151),
+        cell("rasyolar", "Vadesiz Mevduat / Toplam Mevduat (%)", "Rasyo", ratio),
+    ]
+
+
+def test_ratio_table_of_another_month_is_found():
+    assert ratio_problems(ratio_month(35.77231)) == []
+    assert "vadesiz oranı" in ratio_problems(ratio_month(34.9))[0]
+
+
+def test_ratio_table_that_cannot_be_checked_is_reported():
+    assert "karşılaştırılamadı" in ratio_problems(ratio_month(35.77231)[2:])[0]

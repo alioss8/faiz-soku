@@ -53,6 +53,8 @@ def fake_fetch(last_period, broken=()):
     def fetch(period, bank_group, table):
         if period > last_period:
             raise NotPublished("daha yok")
+        if table == "rasyolar":
+            return []  # doğruluğu test_checks.py'de
         liabilities = 90 if period in broken else 100
         return [
             Cell(period, bank_group, table, 26, ASSETS, "Toplam", 100),

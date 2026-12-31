@@ -37,6 +37,11 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return db
 
 
+def connect_readonly(path: str | Path) -> sqlite3.Connection:
+    """Site veriyi yalnızca okur; Vercel'de dosya sistemi zaten yazmaya kapalı."""
+    return sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro&immutable=1", uri=True)
+
+
 def write(db: sqlite3.Connection, cells: list[Cell]) -> Written:
     """Hepsi ya da hiçbiri: ortada hata olursa yarım ay kalmaz."""
     with db:
@@ -45,6 +50,10 @@ def write(db: sqlite3.Connection, cells: list[Cell]) -> Written:
         db.executemany(UPSERT, [astuple(c) for c in cells])
         new = db.execute("SELECT count(*) FROM bddk").fetchone()[0] - before_rows
     return Written(new=new, revised=db.total_changes - before_changes - new)
+
+
+def latest_period(db: sqlite3.Connection, bank_group: str) -> str:
+    return max(stored_periods(db, bank_group))
 
 
 def stored_periods(db: sqlite3.Connection, bank_group: str) -> set[str]:

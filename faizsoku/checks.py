@@ -3,6 +3,7 @@ from faizsoku.bddk import Cell
 
 ROUNDING = 2  # BDDK her hücreyi milyona yuvarlıyor; 2021'den beri görülen en büyük fark 1 milyon TL
 
+DEMAND_RATIO = "Vadesiz Mevduat / Toplam Mevduat (%)"
 ASSETS, LIABILITIES = "TOPLAM AKTİFLER", "TOPLAM PASİFLER"
 
 
@@ -53,5 +54,27 @@ def balance_problems(cells: list[Cell]) -> list[str]:
     return problems
 
 
+def ratio_problems(cells: list[Cell]) -> list[str]:
+    """Rasyo tablosu doğru aya mı ait? Vadesiz mevduat oranını kendimiz hesaplayıp karşılaştırırız."""
+    deposits: dict[str, dict[str, float]] = {}
+    ratios: dict[str, float] = {}
+    periods = {c.period for c in cells if c.table == "rasyolar"}
+    for c in cells:
+        if c.table == "mevduat_vade" and c.line == "TOPLAM MEVDUAT":
+            deposits.setdefault(c.period, {})[c.column] = c.value
+        if c.table == "rasyolar" and c.line == DEMAND_RATIO:
+            ratios[c.period] = c.value
+    problems = []
+    for period in sorted(periods):
+        amounts = deposits.get(period)
+        if not amounts or period not in ratios:
+            problems.append(f"{period}: rasyolar mevduat tablosuyla karşılaştırılamadı")
+            continue
+        ours = amounts["Vadesiz"] / amounts["Toplam"] * 100
+        if abs(ours - ratios[period]) > 0.01:
+            problems.append(f"{period}: vadesiz oranı rasyolarda {ratios[period]:.2f}, mevduatta {ours:.2f}")
+    return problems
+
+
 def all_problems(cells: list[Cell]) -> list[str]:
-    return currency_sum_problems(cells) + balance_problems(cells)
+    return currency_sum_problems(cells) + balance_problems(cells) + ratio_problems(cells)
