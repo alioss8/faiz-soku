@@ -3,9 +3,15 @@ import type { ReactNode } from "react";
 import { Stats } from "@/components/Stats";
 import "./globals.css";
 
+const title = "Faiz Şoku";
+const description = "Faiz değişirse Türkiye'deki bankaların net faiz geliri ne olur? BDDK verisiyle hesaplanır.";
+
 export const metadata: Metadata = {
-  title: "Faiz Şoku",
-  description: "Faiz değişirse Türkiye'deki bankaların net faiz geliri ne olur? BDDK verisiyle hesaplanır.",
+  metadataBase: new URL("https://faiz-soku.vercel.app"),
+  title,
+  description,
+  openGraph: { title, description, url: "/", type: "website", locale: "tr_TR" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
