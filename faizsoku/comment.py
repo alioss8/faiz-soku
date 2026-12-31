@@ -11,8 +11,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 # Sırayla denenir: biri cevap vermezse, kotası dolduysa ya da yorumu kontrolden geçmezse sıradakine geçilir
-MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
-TIMEOUT = 10  # saniye, model başına
+# Hafif model başta: birkaç saniyede cevap veriyor, büyükler yoğun saatte 20 saniyeyi geçiyor
+MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash")
+TIMEOUT = 15  # saniye, model başına
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SENTENCES, MAX_LENGTH = 5, 900
 
@@ -37,8 +38,10 @@ CÜMLELER
 - Dördüncü: {{EN_COK_AZALTAN}}. Bu kalem geliri neden aşağı çekti?
 
 KURALLAR
-- Beş işaretin hepsi birer kez geçsin. Süslü parantezleriyle, harfi harfine yaz.
-- İşaretin yerine tam olarak yanındaki metin gelecek. Cümleyi ona göre kur, işaretin sonuna ek getirme.
+- Beş işaretin hepsi birer kez geçsin. Cümleye işaretin kendisini yaz, yanındaki metni değil; metni sonra biz
+  koyacağız. Örnek: {{HAVA}} = "sıcaklığın 5 derece artması" olsaydı "{{HAVA}} dondurma satışını yükseltiyor."
+  yazardın.
+- Cümle, metin yerine konunca düzgün okunsun. İşaretin sonuna ek getirme.
 - Hiç rakam yazma, sayıyı yazıyla da yazma.
 - Yalnızca buradaki bilgiyi kullan. Tavsiye verme, geleceği tahmin etme, başka banka ya da kurum adı anma.
 - Sade Türkçe yaz. "Neticesinde", "gerçekleşir" gibi resmî sözler kullanma."""
@@ -84,7 +87,7 @@ def build_prompt(result: dict) -> str:
         direction = "Faiz düşünce banka verdiği paradan daha az kazanır, aldığı borca daha az faiz öder."
     # İlk ay net etki faizle aynı yöndeyse, hemen yenilenen para hemen yenilenen borçtan fazladır
     more_assets = (result["monthly_change"][0] > 0) == (result["shock_bp"] > 0)
-    bigger = "Bu ikisinden verdiği para daha büyük." if more_assets else "Bu ikisinden aldığı borç daha büyük."
+    bigger = f"Bu ikisinden {'verdiği para' if more_assets else 'aldığı borç'} daha büyük."
     beta = result["assumptions"]["deposit_beta"]
     follows = "tam" if beta == 1 else "eksik" if beta < 1 else "fazlasıyla"
     return PROMPT.format(
