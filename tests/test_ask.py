@@ -65,7 +65,7 @@ def test_next_model_is_asked_when_one_fails():
         return answer(faiz_degisimi=2, disarida_kalan=True)
 
     assert read_question("soru", 0, ask=fake) == {"changes": {"shock_bp": 200}, "partial": True}
-    assert asked == list(MODELS)
+    assert asked == list(MODELS[:2])
 
 
 @pytest.mark.parametrize("error", [TimeoutError(), HTTPError("url", 429, "kota", None, None)])

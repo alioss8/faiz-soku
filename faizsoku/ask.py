@@ -11,9 +11,9 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger("uvicorn.error")
 
-# Sırayla denenir. Hafif model başta: büyükler yoğun saatte 20 saniyeyi geçiyor
-MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
-TIMEOUT = 10  # saniye, model başına
+# Sırayla denenir. Ücretsiz katmanda modeller sık sık "yoğunum" (503) diyor, o yüzden iki hızlı model önde
+MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash")
+TIMEOUT = 8  # saniye, model başına
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 NUMBERS = {
