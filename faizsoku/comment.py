@@ -10,31 +10,38 @@ import re
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-MODEL = "gemini-3.8-flash"
-URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
-TRIES = 2
-REQUIRED = {"FAIZ", "TOPLAM"}
+# Sırayla denenir: biri cevap vermezse, kotası dolduysa ya da yorumu kontrolden geçmezse sıradakine geçilir
+MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+TIMEOUT = 10  # saniye, model başına
+URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SENTENCES, MAX_LENGTH = 5, 900
 
-PROMPT = """Bir bankanın hazine ekibine, aşağıdaki senaryonun sonucunu 3-4 kısa cümleyle anlat.
+PROMPT = """Bir bankanın hazine ekibine, aşağıdaki senaryonun sonucunu dört kısa cümleyle anlat.
 
-SONUÇ
+İŞARETLER
 {facts}
 
 NASIL OLUŞTU
+- {direction}
 - Her kalem, faizi yenilenene kadar eski faizde kalır.
-- "TCMB ve bankalar" ile "Repo ve banka borçları" hemen yenilenir.
-- Vadeli mevduatın çoğu ilk üç ayda, ticari krediler {commercial_term} ayda yenilenir.
+- İlk ay yalnızca iki kalem yeni faize geçer: "TCMB ve bankalar" (bankanın verdiği para) ile \
+"Repo ve banka borçları" (bankanın aldığı borç). {bigger} Mevduat da krediler de ilk ay hâlâ eski faizdedir.
+- Vadeli mevduatın çoğu sonraki üç ayda, ticari krediler {commercial_term} ay içinde yenilenir.
 - Taksitli krediler ve sabit faizli tahviller yıllara yayılarak yenilenir.
-- Vadesiz mevduata faiz ödenmez. Kredi kartı faizinin tavanını Merkez Bankası belirler, piyasayı az izler.
+- {deposit}
+
+CÜMLELER
+- Birinci: {{FAIZ}} ile {{TOPLAM}}. Bir yıllık net faiz gelirine ne oldu?
+- İkinci: {{ILK_AY}}. İlk ay neden böyle?
+- Üçüncü: {{EN_COK_ARTIRAN}}. Bu kalem geliri neden yukarı çekti?
+- Dördüncü: {{EN_COK_AZALTAN}}. Bu kalem geliri neden aşağı çekti?
 
 KURALLAR
-- Hiç rakam yazma, sayıyı yazıyla da yazma. Sayı gereken yere yukarıdaki işareti koy: {{TOPLAM}}
-- İşaretlerin yerine tam olarak yanlarındaki metin gelecek. Cümleyi ona göre kur, işaretin sonuna ek getirme.
-- {{FAIZ}} ve {{TOPLAM}} mutlaka geçsin. Diğerlerini gerekiyorsa kullan.
-- İlk cümle sonucu söylesin, sonrakiler nedenini anlatsın: hangi taraf önce yenileniyor?
+- Beş işaretin hepsi birer kez geçsin. Süslü parantezleriyle, harfi harfine yaz.
+- İşaretin yerine tam olarak yanındaki metin gelecek. Cümleyi ona göre kur, işaretin sonuna ek getirme.
+- Hiç rakam yazma, sayıyı yazıyla da yazma.
 - Yalnızca buradaki bilgiyi kullan. Tavsiye verme, geleceği tahmin etme, başka banka ya da kurum adı anma.
-- Sade Türkçe yaz, süslü söz kullanma."""
+- Sade Türkçe yaz. "Neticesinde", "gerçekleşir" gibi resmî sözler kullanma."""
 
 
 class CommentFailed(Exception):
@@ -56,16 +63,14 @@ def signed(value: float) -> str:
 def facts(result: dict) -> dict[str, str]:
     """İşaret → yerine gelecek metin."""
     points = result["shock_bp"] / 100
-    change, monthly = result["change"], result["monthly_change"]
+    change, first = result["change"], result["monthly_change"][0]
     items = sorted(result["items"], key=lambda i: i["impact"])
-    strongest = max(range(len(monthly)), key=lambda m: abs(monthly[m]))
     share = number(change / result["base"] * 100, 1)
     return {
         "FAIZ": f"faizin {number(points, 0 if points % 1 == 0 else 1)} puan "
         + ("artması" if points > 0 else "düşmesi"),
         "TOPLAM": f"{billions(change)} (%{share}) {'artış' if change > 0 else 'azalış'}",
-        "ILK_AY": f"ilk ay {billions(monthly[0])} {'artış' if monthly[0] > 0 else 'azalış'}",
-        "EN_GUCLU_AY": f"{strongest + 1}. ay ({signed(monthly[strongest])})",
+        "ILK_AY": f"ilk ay {billions(first)} {'artış' if first > 0 else 'azalış'}",
         "EN_COK_ARTIRAN": f"{items[-1]['name']} ({signed(items[-1]['impact'])})",
         "EN_COK_AZALTAN": f"{items[0]['name']} ({signed(items[0]['impact'])})",
     }
@@ -73,7 +78,22 @@ def facts(result: dict) -> dict[str, str]:
 
 def build_prompt(result: dict) -> str:
     listed = "\n".join(f"- {{{mark}}} = {text}" for mark, text in facts(result).items())
-    return PROMPT.format(facts=listed, commercial_term=result["assumptions"]["commercial_term"])
+    if result["shock_bp"] > 0:
+        direction = "Faiz artınca banka verdiği paradan daha çok kazanır, aldığı borca daha çok faiz öder."
+    else:
+        direction = "Faiz düşünce banka verdiği paradan daha az kazanır, aldığı borca daha az faiz öder."
+    # İlk ay net etki faizle aynı yöndeyse, hemen yenilenen para hemen yenilenen borçtan fazladır
+    more_assets = (result["monthly_change"][0] > 0) == (result["shock_bp"] > 0)
+    bigger = "Bu ikisinden verdiği para daha büyük." if more_assets else "Bu ikisinden aldığı borç daha büyük."
+    beta = result["assumptions"]["deposit_beta"]
+    follows = "tam" if beta == 1 else "eksik" if beta < 1 else "fazlasıyla"
+    return PROMPT.format(
+        facts=listed,
+        direction=direction,
+        bigger=bigger,
+        deposit=f"Bu senaryoda mevduat faizi piyasadaki değişimi {follows} izliyor.",
+        commercial_term=result["assumptions"]["commercial_term"],
+    )
 
 
 def problems(sentences: list[str], known: set[str]) -> list[str]:
@@ -90,8 +110,8 @@ def problems(sentences: list[str], known: set[str]) -> list[str]:
         found.append("yarım kalmış işaret var")
     if used - known:
         found.append(f"bilinmeyen işaret: {sorted(used - known)}")
-    if REQUIRED - used:
-        found.append(f"eksik işaret: {sorted(REQUIRED - used)}")
+    if known - used:
+        found.append(f"eksik işaret: {sorted(known - used)}")
     return found
 
 
@@ -101,21 +121,22 @@ def fill(sentence: str, values: dict[str, str]) -> str:
     return ("İ" if filled[0] == "i" else filled[0].upper()) + filled[1:]
 
 
-def ask_gemini(prompt: str) -> list[str]:
+def ask_gemini(model: str, prompt: str) -> list[str]:
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise CommentFailed("GEMINI_API_KEY tanımlı değil")
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.3,
+            "thinkingConfig": {"thinkingLevel": "low"},
             "responseMimeType": "application/json",
             "responseSchema": {"type": "ARRAY", "items": {"type": "STRING"}},
         },
     }
     headers = {"Content-Type": "application/json", "x-goog-api-key": key}
+    request = Request(URL.format(model=model), json.dumps(body).encode(), headers)
     try:
-        with urlopen(Request(URL, json.dumps(body).encode(), headers), timeout=25) as response:
+        with urlopen(request, timeout=TIMEOUT) as response:
             answer = json.load(response)
         sentences = json.loads(answer["candidates"][0]["content"]["parts"][-1]["text"])
     except HTTPError as error:
@@ -127,13 +148,18 @@ def ask_gemini(prompt: str) -> list[str]:
     return sentences
 
 
-def write_comment(result: dict, ask=ask_gemini) -> list[str]:
+def write_comment(result: dict, ask=ask_gemini) -> dict:
     values, prompt = facts(result), build_prompt(result)
-    found: list[str] = []
-    for _ in range(TRIES):
-        retry = f"\n\nÖnceki denemen reddedildi: {', '.join(found)}. Kurallara uy." if found else ""
-        sentences = ask(prompt + retry)
+    failures, retry = [], ""
+    for model in MODELS:
+        try:
+            sentences = ask(model, prompt + retry)
+        except CommentFailed as error:
+            failures.append(f"{model}: {error}")
+            continue
         found = problems(sentences, set(values))
         if not found:
-            return [fill(s, values) for s in sentences]
-    raise CommentFailed(f"Yorum kontrolden geçmedi: {', '.join(found)}")
+            return {"sentences": [fill(s, values) for s in sentences], "model": model}
+        failures.append(f"{model}: {', '.join(found)}")
+        retry = f"\n\nÖnceki deneme reddedildi: {', '.join(found)}. Kurallara uy."
+    raise CommentFailed("; ".join(failures))

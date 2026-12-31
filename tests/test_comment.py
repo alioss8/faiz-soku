@@ -1,8 +1,11 @@
+from urllib.error import HTTPError
+
 import pytest
 from fastapi.testclient import TestClient
 
 from api import index
-from faizsoku.comment import CommentFailed, build_prompt, facts, fill, problems, write_comment
+from faizsoku import comment
+from faizsoku.comment import MODELS, CommentFailed, build_prompt, facts, fill, problems, write_comment
 
 RESULT = {
     "shock_bp": -700,
@@ -14,9 +17,13 @@ RESULT = {
         {"name": "Vadeli mevduat", "impact": 190.1},
         {"name": "Kredi kartları", "impact": -6.1},
     ],
-    "assumptions": {"commercial_term": 6},
+    "assumptions": {"commercial_term": 6, "deposit_beta": 1.0},
 }
-GOOD = ["{FAIZ} net faiz gelirinde {TOPLAM} getiriyor.", "En büyük destek {EN_COK_ARTIRAN}."]
+GOOD = [
+    "{FAIZ} net faiz gelirinde {TOPLAM} getiriyor.",
+    "{ILK_AY} var.",
+    "Yukarı çeken {EN_COK_ARTIRAN}, aşağı çeken {EN_COK_AZALTAN}.",
+]
 
 
 def test_facts_carry_the_direction():
@@ -24,7 +31,6 @@ def test_facts_carry_the_direction():
         "FAIZ": "faizin 7 puan düşmesi",
         "TOPLAM": "38 milyar TL (%4,7) artış",
         "ILK_AY": "ilk ay 3,4 milyar TL azalış",
-        "EN_GUCLU_AY": "4. ay (+6,5 milyar TL)",
         "EN_COK_ARTIRAN": "Vadeli mevduat (+190 milyar TL)",
         "EN_COK_AZALTAN": "TCMB ve bankalar (−59 milyar TL)",
     }
@@ -37,10 +43,14 @@ def test_direction_flips_with_the_result():
 
 
 def test_numbers_are_put_in_by_code():
-    assert write_comment(RESULT, ask=lambda _: GOOD) == [
-        "Faizin 7 puan düşmesi net faiz gelirinde 38 milyar TL (%4,7) artış getiriyor.",
-        "En büyük destek Vadeli mevduat (+190 milyar TL).",
-    ]
+    assert write_comment(RESULT, ask=lambda *_: GOOD) == {
+        "sentences": [
+            "Faizin 7 puan düşmesi net faiz gelirinde 38 milyar TL (%4,7) artış getiriyor.",
+            "İlk ay 3,4 milyar TL azalış var.",
+            "Yukarı çeken Vadeli mevduat (+190 milyar TL), aşağı çeken TCMB ve bankalar (−59 milyar TL).",
+        ],
+        "model": MODELS[0],
+    }
 
 
 @pytest.mark.parametrize(
@@ -50,7 +60,7 @@ def test_numbers_are_put_in_by_code():
         (["{FAIZ} sonucu {TOPLAM} ve {KAR} var."], "bilinmeyen"),
         (["Net faiz geliri artıyor."], "eksik"),
         (["{FAIZ} sonucu {TOPLAM} var {ILK"], "yarım"),
-        ([*GOOD * 3], "uzunluk"),
+        ([*GOOD * 2], "uzunluk"),
         ([], "uzunluk"),
     ],
 )
@@ -58,20 +68,42 @@ def test_bad_comments_are_caught(sentences, reason):
     assert any(reason in p for p in problems(sentences, set(facts(RESULT))))
 
 
-def test_second_try_is_told_what_was_wrong():
-    prompts = []
+def test_next_model_is_told_what_was_wrong():
+    asked = []
 
-    def ask(prompt):
-        prompts.append(prompt)
-        return GOOD if len(prompts) == 2 else ["38 milyar artar."]
+    def ask(model, prompt):
+        asked.append((model, prompt))
+        return GOOD if len(asked) == 2 else ["38 milyar artar."]
 
-    assert len(write_comment(RESULT, ask=ask)) == 2
-    assert "rakam yazılmış" in prompts[1]
+    assert write_comment(RESULT, ask=ask)["model"] == MODELS[1]
+    assert [model for model, _ in asked] == list(MODELS[:2])
+    assert "rakam yazılmış" in asked[1][1]
+
+
+def test_next_model_is_used_when_one_does_not_answer():
+    def ask(model, _):
+        if model != MODELS[-1]:
+            raise CommentFailed("Gemini 429 döndü")
+        return GOOD
+
+    assert write_comment(RESULT, ask=ask)["model"] == MODELS[-1]
+
+
+def test_timeout_and_quota_errors_become_comment_failures(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "deneme")
+    for error in (TimeoutError(), HTTPError("url", 429, "kota", None, None)):
+
+        def fail(*_, error=error, **__):
+            raise error
+
+        monkeypatch.setattr(comment, "urlopen", fail)
+        with pytest.raises(CommentFailed):
+            comment.ask_gemini(MODELS[0], "soru")
 
 
 def test_comment_that_never_passes_is_not_shown():
     with pytest.raises(CommentFailed, match="rakam"):
-        write_comment(RESULT, ask=lambda _: ["38 milyar artar."])
+        write_comment(RESULT, ask=lambda *_: ["38 milyar artar."])
 
 
 def test_turkish_capital_letter():
@@ -96,3 +128,14 @@ def test_api_hides_the_reason_from_visitors(monkeypatch):
 
 def test_api_does_not_ask_when_nothing_changes():
     assert TestClient(index.app).get("/api/py/yorum").status_code == 422
+
+
+def test_only_immediate_items_move_in_the_first_month():
+    """Yapay zekâya bunu söylüyoruz; model değişirse cümle de değişmeli."""
+    run = TestClient(index.app).get("/api/py/senaryo", params={"shock_bp": -700}).json()
+    immediate = sum(
+        i["amount"] * (1 if i["side"] == "varlık" else -1)
+        for i in run["items"]
+        if i["name"] in ("TCMB ve bankalar", "Repo ve banka borçları")
+    )
+    assert run["monthly_change"][0] == pytest.approx(immediate * -0.07 / 12)

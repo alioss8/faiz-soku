@@ -53,10 +53,10 @@ def get_comment(result: Scenario, response: Response) -> dict:
     if round(result["change"], 1) == 0:
         raise HTTPException(422, "Bu senaryoda anlatılacak bir değişim yok")
     try:
-        sentences = write_comment(result)
+        comment = write_comment(result)
     except CommentFailed as error:
         logger.warning("yorum yazılamadı: %s", error)
         raise HTTPException(503, "Yorum şu an yazılamadı") from error
     # Aynı senaryo için Gemini'ye günde bir kez gidilir
     response.headers["Cache-Control"] = "public, s-maxage=86400"
-    return {"sentences": sentences}
+    return comment
