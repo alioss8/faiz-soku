@@ -16,6 +16,7 @@ MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash")
 TIMEOUT = 15  # saniye, model başına
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SENTENCES, MAX_LENGTH = 5, 900
+MIN_WORDS = 5  # işaretler dışında; altı "İlk ay 3 milyar TL azalış." gibi açıklamasız kalıyor
 
 PROMPT = """Bir bankanın hazine ekibine, aşağıdaki senaryonun sonucunu dört kısa cümleyle anlat.
 
@@ -32,12 +33,13 @@ NASIL OLUŞTU
 - {deposit}
 
 CÜMLELER
-- Birinci: {{FAIZ}} ile {{TOPLAM}}. Bir yıllık net faiz gelirine ne oldu?
-- İkinci: {{ILK_AY}}. İlk ay neden böyle?
-- Üçüncü: {{EN_COK_ARTIRAN}}. Bu kalem geliri neden yukarı çekti?
-- Dördüncü: {{EN_COK_AZALTAN}}. Bu kalem geliri neden aşağı çekti?
+- Birinci cümle {{FAIZ}} ve {{TOPLAM}} ile bir yıllık net faiz gelirinin nasıl değiştiğini söyler.
+- İkinci cümle {{ILK_AY}} ile ilk ayı anlatır: hangi iki kalem hemen değişti, hangisi daha büyük?
+- Üçüncü cümle {{EN_COK_ARTIRAN}} için geliri neden yukarı çektiğini açıklar.
+- Dördüncü cümle {{EN_COK_AZALTAN}} için geliri neden aşağı çektiğini açıklar.
 
 KURALLAR
+- Her cümle yüklemi olan, kendi başına anlaşılan tam bir cümle olsun. Soru sorma.
 - Beş işaretin hepsi birer kez geçsin. Cümleye işaretin kendisini yaz, yanındaki metni değil; metni sonra biz
   koyacağız. Örnek: {{HAVA}} = "sıcaklığın 5 derece artması" olsaydı "{{HAVA}} dondurma satışını yükseltiyor."
   yazardın.
@@ -107,6 +109,10 @@ def problems(sentences: list[str], known: set[str]) -> list[str]:
     found = []
     if not 1 <= len(sentences) <= MAX_SENTENCES or len(text) > MAX_LENGTH:
         found.append("uzunluk uygun değil")
+    if any(len(re.sub(r"\{.*?\}", "", s).split()) < MIN_WORDS for s in sentences):
+        found.append("açıklaması olmayan kısa cümle var")
+    if "?" in outside:
+        found.append("soru sorulmuş")
     if re.search(r"\d", outside):
         found.append("rakam yazılmış")
     if "{" in outside or "}" in outside:

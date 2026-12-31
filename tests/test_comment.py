@@ -20,8 +20,8 @@ RESULT = {
     "assumptions": {"commercial_term": 6, "deposit_beta": 1.0},
 }
 GOOD = [
-    "{FAIZ} net faiz gelirinde {TOPLAM} getiriyor.",
-    "{ILK_AY} var.",
+    "{FAIZ} bir yıllık net faiz gelirinde {TOPLAM} getiriyor.",
+    "{ILK_AY} var, çünkü önce borçlar yenileniyor.",
     "Yukarı çeken {EN_COK_ARTIRAN}, aşağı çeken {EN_COK_AZALTAN}.",
 ]
 
@@ -45,8 +45,8 @@ def test_direction_flips_with_the_result():
 def test_numbers_are_put_in_by_code():
     assert write_comment(RESULT, ask=lambda *_: GOOD) == {
         "sentences": [
-            "Faizin 7 puan düşmesi net faiz gelirinde 38 milyar TL (%4,7) artış getiriyor.",
-            "İlk ay 3,4 milyar TL azalış var.",
+            "Faizin 7 puan düşmesi bir yıllık net faiz gelirinde 38 milyar TL (%4,7) artış getiriyor.",
+            "İlk ay 3,4 milyar TL azalış var, çünkü önce borçlar yenileniyor.",
             "Yukarı çeken Vadeli mevduat (+190 milyar TL), aşağı çeken TCMB ve bankalar (−59 milyar TL).",
         ],
         "model": MODELS[0],
@@ -62,6 +62,8 @@ def test_numbers_are_put_in_by_code():
         (["{FAIZ} sonucu {TOPLAM} var {ILK"], "yarım"),
         ([*GOOD * 2], "uzunluk"),
         ([], "uzunluk"),
+        ([*GOOD[:2], "{EN_COK_ARTIRAN}, {EN_COK_AZALTAN}."], "kısa"),
+        ([*GOOD, "Peki bu kalem geliri neden yukarı çekti?"], "soru"),
     ],
 )
 def test_bad_comments_are_caught(sentences, reason):
