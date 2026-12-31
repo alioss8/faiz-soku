@@ -2,10 +2,10 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 
+from faizsoku.ask import BadQuestion, NoAnswer, read_question
 from faizsoku.bank import Assumptions, Bulletin
-from faizsoku.comment import write_comment
 from faizsoku.scenario import run
 from faizsoku.store import connect_readonly, latest_period
 
@@ -17,8 +17,8 @@ app = FastAPI(title="Faiz Şoku", docs_url="/api/py/docs", openapi_url="/api/py/
 
 
 
-
-def scenario(
+@app.get("/api/py/senaryo")
+def get_scenario(
     shock_bp: Annotated[int, Query(ge=-2000, le=2000, description="Faiz değişimi, baz puan")] = 0,
     deposit_beta: Annotated[float, Query(ge=0, le=1.2)] = DEFAULTS.deposit_beta,
     card_beta: Annotated[float, Query(ge=0, le=1)] = DEFAULTS.card_beta,
@@ -38,19 +38,19 @@ def scenario(
         db.close()
 
 
-Scenario = Annotated[dict, Depends(scenario)]
-
-
-@app.get("/api/py/senaryo")
-def get_scenario(result: Scenario) -> dict:
-    return result
-
-
-@app.get("/api/py/yorum")
-def get_comment(result: Scenario, response: Response) -> dict:
-    if round(result["change"], 1) == 0:
-        raise HTTPException(422, "Bu senaryoda anlatılacak bir değişim yok")
-    comment = write_comment(result)
-    # Aynı senaryo için Gemini'ye günde bir kez gidilir; cevap gelmediyse birazdan yeniden denenir
-    response.headers["Cache-Control"] = f"public, s-maxage={86400 if comment['model'] else 60}"
-    return comment
+@app.get("/api/py/soru")
+def get_question(
+    response: Response,
+    question: Annotated[str, Query(min_length=3, max_length=300)],
+    shock_bp: Annotated[int, Query(ge=-2000, le=2000, description="Ekrandaki faiz değişimi")] = 0,
+) -> dict:
+    """Soruyu senaryo ayarlarına çevirir, hesabı yapmaz."""
+    try:
+        reading = read_question(question, shock_bp)
+    except BadQuestion as error:
+        raise HTTPException(400, str(error)) from error
+    except NoAnswer as error:
+        raise HTTPException(503, "Soru şu an okunamıyor. Sürgüleri kullanabilirsin.") from error
+    # Aynı soru için Gemini'ye günde bir kez gidilir, ücretsiz kota çabuk bitmesin
+    response.headers["Cache-Control"] = "public, s-maxage=86400"
+    return reading

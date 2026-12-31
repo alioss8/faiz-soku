@@ -157,8 +157,26 @@ button:disabled {
   cursor: default;
 }
 
-.comment {
-  max-width: 75ch;
+.ask {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.ask label {
+  grid-column: 1 / -1;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.ask input {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
 }
 
 .presets {

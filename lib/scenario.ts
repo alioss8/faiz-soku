@@ -13,6 +13,7 @@ export type Scenario = {
   sensitive_ratio: number;
   reported_sensitive_ratio: number;
   reported: number;
+  explanation: string[];
 };
 
 export type Inputs = {
@@ -35,14 +36,22 @@ export const DEFAULTS: Inputs = {
   commercial_term: 6,
 };
 
-async function get<T>(path: string, inputs: Inputs, signal?: AbortSignal): Promise<T> {
+export async function fetchScenario(inputs: Inputs, signal?: AbortSignal): Promise<Scenario> {
   const query = new URLSearchParams(Object.entries(inputs).map(([k, v]) => [k, String(v)]));
-  const response = await fetch(`/api/py/${path}?${query}`, { signal });
+  const response = await fetch(`/api/py/senaryo?${query}`, { signal });
   if (!response.ok) throw new Error(`API ${response.status} döndü`);
   return response.json();
 }
 
-export const fetchScenario = (inputs: Inputs, signal?: AbortSignal) => get<Scenario>("senaryo", inputs, signal);
+export type Reading = { changes: Partial<Inputs>; partial: boolean };
 
-export const fetchComment = (inputs: Inputs, signal?: AbortSignal) =>
-  get<{ sentences: string[]; model: string | null }>("yorum", inputs, signal);
+/** Soru okunamazsa kullanıcıya gösterilecek metinle hata fırlatır. */
+export async function readQuestion(question: string, shock_bp: number): Promise<Reading> {
+  const query = new URLSearchParams({ question: question.trim(), shock_bp: String(shock_bp) });
+  const response = await fetch(`/api/py/soru?${query}`);
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail : "Soruyu 3 ile 300 harf arasında yaz.");
+  }
+  return body;
+}

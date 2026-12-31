@@ -2,7 +2,7 @@
 
 **English** · [Türkçe](README.tr.md)
 
-What happens to banks' net interest income in Türkiye if interest rates move? Drag a slider and see the answer, calculated from the banking regulator's public data.
+What happens to banks' net interest income in Türkiye if interest rates move? Ask in your own words or drag a slider and see the answer, calculated from the banking regulator's public data.
 
 **Live:** [faiz-soku.vercel.app](https://faiz-soku.vercel.app) (in Turkish) · **What I learned:** [blog post](https://www.aliosmanilik.dev/blog/faiz-soku) (in Turkish)
 
@@ -36,7 +36,17 @@ Every item on the balance sheet gets one question: **when does its rate reset?**
 | [`faizsoku/checks.py`](faizsoku/checks.py) | Decides whether the data can be trusted |
 | [`faizsoku/bank.py`](faizsoku/bank.py) | Turns the data into items; all assumptions live here |
 | [`faizsoku/nii.py`](faizsoku/nii.py) | The calculation: no files, network or database |
-| [`api/index.py`](api/index.py) | FastAPI endpoint used by the screen |
+| [`faizsoku/explain.py`](faizsoku/explain.py) | Explains the reason for the result in sentences |
+| [`faizsoku/ask.py`](faizsoku/ask.py) | Turns a typed question into slider settings (Gemini) |
+| [`api/index.py`](api/index.py) | FastAPI endpoints used by the screen |
+
+## Where AI is used, and where it is not
+
+**Used:** in the question box. Gemini turns "What if rates fall 5 points but deposit rates only half as much?" into two settings: rates −5, deposits 50%. Code checks the settings and does the calculation, and the screen shows what was understood.
+
+**Not used:** in the explanation of the result. I first had Gemini write that too. Even with code filling in the numbers, one trial got the reason wrong: it said deposits raise income when rates fall because they "keep earning the high rate". In fact the bank pays less interest on them. The reason already follows from the calculation, so code now writes the explanation.
+
+Free models often reply that they are busy, so three are tried in turn. If none answers, the sliders still work.
 
 ## Problems in the data
 
@@ -77,6 +87,8 @@ You need Python 3.12+, Node 22 and pnpm. In two terminals:
 pip install fastapi uvicorn
 uvicorn api.index:app --reload      # API docs: localhost:8000/api/py/docs
 ```
+
+For the question box, set the `GEMINI_API_KEY` environment variable before starting the API. The sliders work without it.
 
 ```bash
 pnpm install

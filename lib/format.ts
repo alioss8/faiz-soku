@@ -12,6 +12,12 @@ export const plain = (value: number, digits = 0) => number(digits).format(value)
 
 export const percent = (value: number, digits = 1) => `%${plain(value, digits)}`;
 
+/** 5 → "+5 puan", -2.5 → "−2,5 puan", 0.25 → "+0,25 puan" */
+export function points(value: number): string {
+  const digits = value % 1 === 0 ? 0 : Math.round(value * 100) % 10 === 0 ? 1 : 2;
+  return `${signed(value, digits)} puan`;
+}
+
 const MONTHS = [
   "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
   "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
