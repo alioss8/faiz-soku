@@ -1,19 +1,17 @@
 """Sitenin API'si. Yerelde: uvicorn api.index:app --reload"""
-import logging
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 
 from faizsoku.bank import Assumptions, Bulletin
-from faizsoku.comment import CommentFailed, write_comment
+from faizsoku.comment import write_comment
 from faizsoku.scenario import run
 from faizsoku.store import connect_readonly, latest_period
 
 DB = Path(__file__).parent.parent / "data" / "bddk.db"
 GROUP = "mevduat_yabanci"
 DEFAULTS = Assumptions()
-logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(title="Faiz Şoku", docs_url="/api/py/docs", openapi_url="/api/py/openapi.json")
 
@@ -52,11 +50,7 @@ def get_scenario(result: Scenario) -> dict:
 def get_comment(result: Scenario, response: Response) -> dict:
     if round(result["change"], 1) == 0:
         raise HTTPException(422, "Bu senaryoda anlatılacak bir değişim yok")
-    try:
-        comment = write_comment(result)
-    except CommentFailed as error:
-        logger.warning("yorum yazılamadı: %s", error)
-        raise HTTPException(503, "Yorum şu an yazılamadı") from error
-    # Aynı senaryo için Gemini'ye günde bir kez gidilir
-    response.headers["Cache-Control"] = "public, s-maxage=86400"
+    comment = write_comment(result)
+    # Aynı senaryo için Gemini'ye günde bir kez gidilir; cevap gelmediyse birazdan yeniden denenir
+    response.headers["Cache-Control"] = f"public, s-maxage={86400 if comment['model'] else 60}"
     return comment

@@ -45,4 +45,4 @@ async function get<T>(path: string, inputs: Inputs, signal?: AbortSignal): Promi
 export const fetchScenario = (inputs: Inputs, signal?: AbortSignal) => get<Scenario>("senaryo", inputs, signal);
 
 export const fetchComment = (inputs: Inputs, signal?: AbortSignal) =>
-  get<{ sentences: string[] }>("yorum", inputs, signal);
+  get<{ sentences: string[]; model: string | null }>("yorum", inputs, signal);

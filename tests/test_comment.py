@@ -5,7 +5,17 @@ from fastapi.testclient import TestClient
 
 from api import index
 from faizsoku import comment
-from faizsoku.comment import MODELS, CommentFailed, build_prompt, facts, fill, problems, write_comment
+from faizsoku.comment import (
+    MODELS,
+    TIMING,
+    CommentFailed,
+    build_prompt,
+    draft,
+    facts,
+    fill,
+    problems,
+    write_comment,
+)
 
 RESULT = {
     "shock_bp": -700,
@@ -13,11 +23,10 @@ RESULT = {
     "change": 37.6,
     "monthly_change": [-3.4, 3.1, 4.8, 6.5, 1.8],
     "items": [
-        {"name": "TCMB ve bankalar", "impact": -58.6},
-        {"name": "Vadeli mevduat", "impact": 190.1},
-        {"name": "Kredi kartları", "impact": -6.1},
+        {"name": "TCMB ve bankalar", "side": "varlık", "impact": -58.6},
+        {"name": "Vadeli mevduat", "side": "borç", "impact": 190.1},
+        {"name": "Kredi kartları", "side": "varlık", "impact": -6.1},
     ],
-    "assumptions": {"commercial_term": 6, "deposit_beta": 1.0},
 }
 GOOD = [
     "{FAIZ} bir yıllık net faiz gelirinde {TOPLAM} getiriyor.",
@@ -103,9 +112,33 @@ def test_timeout_and_quota_errors_become_comment_failures(monkeypatch):
             comment.ask_gemini(MODELS[0], "soru")
 
 
-def test_comment_that_never_passes_is_not_shown():
-    with pytest.raises(CommentFailed, match="rakam"):
-        write_comment(RESULT, ask=lambda *_: ["38 milyar artar."])
+def test_draft_is_shown_when_no_comment_passes():
+    written = write_comment(RESULT, ask=lambda *_: ["38 milyar artar."])
+    assert written["model"] is None
+    assert written["sentences"][0].startswith("Faizin 7 puan düşmesi, bir yıllık")
+
+
+@pytest.mark.parametrize("shock_bp", [-700, 500])
+@pytest.mark.parametrize("deposit_beta", [0, 0.6, 1])
+def test_draft_passes_our_own_checks(shock_bp, deposit_beta):
+    params = {"shock_bp": shock_bp, "deposit_beta": deposit_beta}
+    result = TestClient(index.app).get("/api/py/senaryo", params=params).json()
+    assert problems(draft(result), set(facts(result))) == []
+
+
+def test_reasons_follow_the_side_and_the_shock():
+    falling, rising = draft(RESULT), draft({**RESULT, "shock_bp": 700, "monthly_change": [3.4]})
+    assert "borca daha az faiz ödüyor" in falling[2]
+    assert "paradan daha az faiz kazanıyor" in falling[3]
+    assert "borca daha çok faiz ödüyor" in rising[2]
+    # İlk ay iki yönde de aynı sebep: hemen yenilenen para, borçtan fazla
+    assert "verdiği para aldığı borçtan büyük" in falling[1]
+    assert falling[1] == rising[1]
+
+
+def test_every_item_has_a_timing():
+    result = TestClient(index.app).get("/api/py/senaryo", params={"shock_bp": 100}).json()
+    assert {i["name"] for i in result["items"]} - {"Vadesiz mevduat"} == set(TIMING)
 
 
 def test_turkish_capital_letter():
@@ -117,15 +150,11 @@ def test_prompt_lists_every_mark():
     assert all(f"- {{{mark}}} = " in prompt for mark in facts(RESULT))
 
 
-def test_api_hides_the_reason_from_visitors(monkeypatch):
-    def fail(_):
-        raise CommentFailed("gizli ayrıntı")
-
-    monkeypatch.setattr(index, "write_comment", fail)
+@pytest.mark.parametrize(("model", "seconds"), [("gemini", 86400), (None, 60)])
+def test_draft_is_not_cached_for_long(monkeypatch, model, seconds):
+    monkeypatch.setattr(index, "write_comment", lambda _: {"sentences": ["x"], "model": model})
     response = TestClient(index.app).get("/api/py/yorum", params={"shock_bp": 500})
-    assert response.status_code == 503
-    assert "gizli" not in response.text
-    assert "cache-control" not in response.headers
+    assert response.headers["cache-control"] == f"public, s-maxage={seconds}"
 
 
 def test_api_does_not_ask_when_nothing_changes():

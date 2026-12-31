@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchComment, type Inputs } from "@/lib/scenario";
 
-type State = { status: "idle" | "loading" | "failed" } | { status: "done"; sentences: string[] };
+type State = { status: "idle" | "loading" | "failed" } | { status: "done"; sentences: string[]; model: string | null };
 
 export function Comment({ inputs }: { inputs: Inputs }) {
   const [state, setState] = useState<State>({ status: "idle" });
@@ -16,8 +16,8 @@ export function Comment({ inputs }: { inputs: Inputs }) {
     controller.current = request;
     setState({ status: "loading" });
     try {
-      const { sentences } = await fetchComment(inputs, request.signal);
-      setState({ status: "done", sentences });
+      const comment = await fetchComment(inputs, request.signal);
+      setState({ status: "done", ...comment });
     } catch (error) {
       if (request.signal.aborted) return;
       console.error(error);
@@ -39,7 +39,11 @@ export function Comment({ inputs }: { inputs: Inputs }) {
         {state.status === "done" && <p className="comment">{state.sentences.join(" ")}</p>}
         {state.status === "failed" && <p className="error">Yorum şu an yazılamadı. Biraz sonra tekrar dene.</p>}
       </div>
-      <p className="note">Cümleleri Gemini yazıyor, sayıları kod yerleştiriyor.</p>
+      <p className="note">
+        {state.status === "done" && !state.model
+          ? "Gemini şu an cevap vermedi, bu açıklamayı kod yazdı."
+          : "Sayılar ve sebepler koddan geliyor, Gemini cümleleri yazıyor."}
+      </p>
     </section>
   );
 }

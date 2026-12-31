@@ -1,56 +1,58 @@
 """Senaryonun sonucunu yapay zekâya anlattırır.
 
-Model sayı yazmaz. Sayının geleceği yere {TOPLAM} gibi bir işaret koyar, sayıyı kod yerleştirir. İçinde
-rakam olan ya da bilinmeyen bir işaret kullanan yorum gösterilmez. Artış mı azalış mı olduğu da işaretin
-içinde geldiği için tutarların yönünü model değiştiremez.
+Hem sayılar hem sebepler koddan gelir. Kod önce doğru ama sade bir taslak yazar, model onu akıcı hale getirir.
+Model sayı yazmaz, sayının yerine {TOPLAM} gibi bir işaret koyar; işareti kod doldurur. İçinde rakam olan
+ya da işareti eksik yorum gösterilmez. Hiçbir model cevap vermezse taslağın kendisi gösterilir.
 """
 import json
+import logging
 import os
 import re
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from faizsoku.nii import Side
+
+logger = logging.getLogger("uvicorn.error")
+
 # Sırayla denenir: biri cevap vermezse, kotası dolduysa ya da yorumu kontrolden geçmezse sıradakine geçilir
 # Hafif model başta: birkaç saniyede cevap veriyor, büyükler yoğun saatte 20 saniyeyi geçiyor
-MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash")
-TIMEOUT = 15  # saniye, model başına
+MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+TIMEOUT = 10  # saniye, model başına
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SENTENCES, MAX_LENGTH = 5, 900
 MIN_WORDS = 5  # işaretler dışında; altı "İlk ay 3 milyar TL azalış." gibi açıklamasız kalıyor
 
-PROMPT = """Bir bankanın hazine ekibine, aşağıdaki senaryonun sonucunu dört kısa cümleyle anlat.
+PROMPT = """Aşağıdaki taslak doğru ama kuru. Bir bankanın hazine ekibi için dört akıcı cümleyle yeniden yaz.
 
-İŞARETLER
+TASLAK
+{draft}
+
+İŞARETLERİN YERİNE GELECEK METİNLER
 {facts}
 
-NASIL OLUŞTU
-- {direction}
-- Her kalem, faizi yenilenene kadar eski faizde kalır.
-- İlk ay yalnızca iki kalem yeni faize geçer: "TCMB ve bankalar" (bankanın verdiği para) ile \
-"Repo ve banka borçları" (bankanın aldığı borç). {bigger} Mevduat da krediler de ilk ay hâlâ eski faizdedir.
-- Vadeli mevduatın çoğu sonraki üç ayda, ticari krediler {commercial_term} ay içinde yenilenir.
-- Taksitli krediler ve sabit faizli tahviller yıllara yayılarak yenilenir.
-- {deposit}
-
-CÜMLELER
-- Birinci cümle {{FAIZ}} ve {{TOPLAM}} ile bir yıllık net faiz gelirinin nasıl değiştiğini söyler.
-- İkinci cümle {{ILK_AY}} ile ilk ayı anlatır: hangi iki kalem hemen değişti, hangisi daha büyük?
-- Üçüncü cümle {{EN_COK_ARTIRAN}} için geliri neden yukarı çektiğini açıklar.
-- Dördüncü cümle {{EN_COK_AZALTAN}} için geliri neden aşağı çektiğini açıklar.
-
 KURALLAR
-- Her cümle yüklemi olan, kendi başına anlaşılan tam bir cümle olsun. Soru sorma.
-- Beş işaretin hepsi birer kez geçsin. Cümleye işaretin kendisini yaz, yanındaki metni değil; metni sonra biz
-  koyacağız. Örnek: {{HAVA}} = "sıcaklığın 5 derece artması" olsaydı "{{HAVA}} dondurma satışını yükseltiyor."
-  yazardın.
+- Taslaktaki her sebep aynen kalsın. Yeni sebep, tavsiye ya da tahmin ekleme.
+- İlk ay ile yılın geri kalanı arasındaki bağı kur: önce kim, sonra kim yeni faize geçiyor?
+- Cümleye işaretin kendisini yaz, yerine gelecek metni değil. Beş işaretin hepsi birer kez geçsin.
 - Cümle, metin yerine konunca düzgün okunsun. İşaretin sonuna ek getirme.
-- Hiç rakam yazma, sayıyı yazıyla da yazma.
-- Yalnızca buradaki bilgiyi kullan. Tavsiye verme, geleceği tahmin etme, başka banka ya da kurum adı anma.
-- Sade Türkçe yaz. "Neticesinde", "gerçekleşir" gibi resmî sözler kullanma."""
+- Hiç rakam yazma, sayıyı yazıyla da yazma. Soru sorma.
+- Sade Türkçe yaz, resmî sözler kullanma."""
+
+TIMING = {
+    "TCMB ve bankalar": "hemen yeni faize geçiyor",
+    "Repo ve banka borçları": "hemen yeni faize geçiyor",
+    "Vadeli mevduat": "çoğu ilk ayın ardından üç ay içinde yeni faize geçiyor",
+    "Ticari krediler": "ilk aydan sonra parça parça yeni faize geçiyor",
+    "Kredi kartları": "ilk aydan sonra yeni faize geçiyor",
+    "Değişken faizli tahviller": "ilk aydan sonra yeni faize geçiyor",
+    "Taksitli krediler": "yıllara yayılarak yeni faize geçiyor",
+    "Sabit faizli tahviller": "yıllara yayılarak yeni faize geçiyor",
+}
 
 
 class CommentFailed(Exception):
-    """Gösterilebilecek bir yorum alınamadı."""
+    """Modelden cevap alınamadı."""
 
 
 def number(value: float, digits: int = 0) -> str:
@@ -81,24 +83,33 @@ def facts(result: dict) -> dict[str, str]:
     }
 
 
+def draft(result: dict) -> list[str]:
+    """Doğru ama sade anlatım, işaretleriyle. Sebepleri model değil bu fonksiyon belirler."""
+    up = result["shock_bp"] > 0
+
+    def reason(item: dict) -> str:
+        if item["side"] == Side.ASSET.value:
+            effect = f"banka bu paradan {'daha çok' if up else 'daha az'} faiz kazanıyor"
+        else:
+            effect = f"banka bu borca {'daha çok' if up else 'daha az'} faiz ödüyor"
+        return f"{TIMING[item['name']]} ve {effect}"
+
+    items = sorted(result["items"], key=lambda i: i["impact"])
+    # İlk ayın net etkisi faizle aynı yöndeyse, hemen yenilenen para hemen yenilenen borçtan fazladır
+    lent_more = (result["monthly_change"][0] > 0) == up
+    bigger = "verdiği para aldığı borçtan büyük" if lent_more else "aldığı borç verdiği paradan büyük"
+    return [
+        "{FAIZ}, bir yıllık net faiz gelirinde {TOPLAM} demek.",
+        f"{{ILK_AY}} var: hemen yeni faize geçen kalemlerde bankanın {bigger}, "
+        "mevduat ve krediler ise ilk ay hâlâ eski faizde.",
+        f"Geliri en çok yukarı çeken kalem {{EN_COK_ARTIRAN}}: {reason(items[-1])}.",
+        f"En çok aşağı çeken kalem {{EN_COK_AZALTAN}}: {reason(items[0])}.",
+    ]
+
+
 def build_prompt(result: dict) -> str:
     listed = "\n".join(f"- {{{mark}}} = {text}" for mark, text in facts(result).items())
-    if result["shock_bp"] > 0:
-        direction = "Faiz artınca banka verdiği paradan daha çok kazanır, aldığı borca daha çok faiz öder."
-    else:
-        direction = "Faiz düşünce banka verdiği paradan daha az kazanır, aldığı borca daha az faiz öder."
-    # İlk ay net etki faizle aynı yöndeyse, hemen yenilenen para hemen yenilenen borçtan fazladır
-    more_assets = (result["monthly_change"][0] > 0) == (result["shock_bp"] > 0)
-    bigger = f"Bu ikisinden {'verdiği para' if more_assets else 'aldığı borç'} daha büyük."
-    beta = result["assumptions"]["deposit_beta"]
-    follows = "tam" if beta == 1 else "eksik" if beta < 1 else "fazlasıyla"
-    return PROMPT.format(
-        facts=listed,
-        direction=direction,
-        bigger=bigger,
-        deposit=f"Bu senaryoda mevduat faizi piyasadaki değişimi {follows} izliyor.",
-        commercial_term=result["assumptions"]["commercial_term"],
-    )
+    return PROMPT.format(draft="\n".join(draft(result)), facts=listed)
 
 
 def problems(sentences: list[str], known: set[str]) -> list[str]:
@@ -158,17 +169,18 @@ def ask_gemini(model: str, prompt: str) -> list[str]:
 
 
 def write_comment(result: dict, ask=ask_gemini) -> dict:
+    """model boşsa cümleler kodun taslağıdır."""
     values, prompt = facts(result), build_prompt(result)
-    failures, retry = [], ""
+    retry = ""
     for model in MODELS:
         try:
             sentences = ask(model, prompt + retry)
         except CommentFailed as error:
-            failures.append(f"{model}: {error}")
+            logger.warning("%s: %s", model, error)
             continue
         found = problems(sentences, set(values))
         if not found:
             return {"sentences": [fill(s, values) for s in sentences], "model": model}
-        failures.append(f"{model}: {', '.join(found)}")
+        logger.warning("%s: %s", model, ", ".join(found))
         retry = f"\n\nÖnceki deneme reddedildi: {', '.join(found)}. Kurallara uy."
-    raise CommentFailed("; ".join(failures))
+    return {"sentences": [fill(s, values) for s in draft(result)], "model": None}
