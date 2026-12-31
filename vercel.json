@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/index.py": {
+      "excludeFiles": "{node_modules,.next,tests,app,components}/**"
+    }
+  }
+}

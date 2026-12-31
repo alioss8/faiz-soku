@@ -3,10 +3,10 @@ name = "faiz-soku"
 version = "0.1.0"
 description = "Faiz değişirse bankanın net faiz gelirine ne olur?"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["fastapi>=0.115"]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = ["httpx", "pytest", "ruff", "uvicorn"]
 
 [tool.ruff]
 line-length = 110
@@ -17,3 +17,6 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["faizsoku"]

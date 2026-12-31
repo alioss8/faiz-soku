@@ -20,8 +20,10 @@ URL = "https://www.bddk.org.tr/BultenAylik/tr/Home/BasitRaporGetir"
 # eksik halkayı biz veriyoruz.
 MISSING_CERT = Path(__file__).parent / "certs" / "globalsign-gcc-r46-ov-tls-ca-2025.pem"
 
-TABLES = {"bilanco": 1, "kar_zarar": 2, "krediler": 3, "mevduat_vade": 10}
+TABLES = {"bilanco": 1, "kar_zarar": 2, "krediler": 3, "mevduat_vade": 10, "rasyolar": 15}
 GROUPS = {"sektor": 10001, "mevduat": 10002, "mevduat_yabanci": 10010}
+# Rasyo tablosunun başlığında ay ve birim yok. Doğru aya ait olduğunu checks.ratio_problems denetler.
+UNDATED_TABLES = {"rasyolar"}
 META_COLUMNS = {"BankaAdi", "BasitSira", "Ad", "BasitFont"}
 
 
@@ -53,7 +55,8 @@ def parse_report(payload: dict, period: str, bank_group: str, table: str) -> lis
         raise UnexpectedFormat(message)
 
     report = payload["Json"]
-    check_caption(report["caption"], period)
+    if table not in UNDATED_TABLES:
+        check_caption(report["caption"], period)
     columns = [c["name"] for c in report["colModels"]]
     if not META_COLUMNS <= set(columns):
         raise UnexpectedFormat(f"{table}: beklenen sütunlar yok, gelen: {columns}")

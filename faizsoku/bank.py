@@ -64,6 +64,9 @@ MARKET_FUNDING_COST = (
 )
 LOAN_INCOME = "Kredilerden Alınan Faizler (Kar Payları)"
 DEPOSIT_COST = "Mevduata Verilen Faizler (Katılım Fonlarına Ödenen Kar Payları)"
+SENSITIVE_RATIO = (
+    "3 Aya Kadar Vadede Faize Duyarlı Aktifler / 3 Aya Kadar Vadede Faize Duyarlı Pasifler (%)"
+)
 NET_INTEREST = "NET FAİZ (KAR PAYI) GELİRİ (GİDERİ) (15-23)"
 
 
@@ -137,7 +140,7 @@ def build_items(bulletin: Bulletin, a: Assumptions) -> list[Item]:
 
     central = sum(b.value("bilanco", line, "Tp") for line in CENTRAL_BANK)
     central_rate = rate_of(b.yearly_flow(*CENTRAL_BANK_INCOME), central)
-    items.append(Item("Merkez Bankası ve bankalar", asset, central, central_rate, reprices_in=0))
+    items.append(Item("TCMB ve bankalar", asset, central, central_rate, reprices_in=0))
 
     amounts = {c: sum(b.value("mevduat_vade", line, c) for line in DEPOSIT_LINES) for c in DEPOSIT_TERMS}
     deposit_rate = rate_of(b.yearly_flow(DEPOSIT_COST), sum(amounts.values()))
