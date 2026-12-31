@@ -88,7 +88,7 @@ def to_changes(answer: dict, shock_bp: int) -> dict:
         value = follows if setting == "deposit_beta" else answer[box]
         if value is None:
             continue
-        value = round(value / divisor, 2)
+        value = round(value / divisor, 2) + 0.0  # "-0" kalmasın
         if not low <= value <= high:
             raise BadQuestion(message)
         changes[setting] = round(value) if setting == "commercial_term" else value

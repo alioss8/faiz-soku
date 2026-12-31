@@ -2,7 +2,7 @@
 
 [English](README.md) · **Türkçe**
 
-Faiz değişirse Türkiye'deki bankaların net faiz geliri ne olur? Sürgüyü oynat, cevabı gör. Hesap BDDK'nın herkese açık verisiyle yapılıyor.
+Faiz değişirse Türkiye'deki bankaların net faiz geliri ne olur? Sorunu yaz ya da sürgüyü oynat, cevabı gör. Hesap BDDK'nın herkese açık verisiyle yapılıyor.
 
 **Canlı:** [faiz-soku.vercel.app](https://faiz-soku.vercel.app) · **Neler öğrendim:** [blog yazısı](https://www.aliosmanilik.dev/blog/faiz-soku)
 
@@ -36,7 +36,17 @@ Bilançodaki her kaleme tek soru soruluyor: **faizi ne zaman yenileniyor?** O g�
 | [`faizsoku/checks.py`](faizsoku/checks.py) | Veriye güvenilip güvenilmeyeceğine karar verir |
 | [`faizsoku/bank.py`](faizsoku/bank.py) | Veriyi kalemlere çevirir; bütün varsayımlar burada |
 | [`faizsoku/nii.py`](faizsoku/nii.py) | Hesabın kendisi: dosya, ağ ve veritabanı yok |
-| [`api/index.py`](api/index.py) | Ekranın kullandığı FastAPI ucu |
+| [`faizsoku/explain.py`](faizsoku/explain.py) | Sonucun nedenini cümleyle anlatır |
+| [`faizsoku/ask.py`](faizsoku/ask.py) | Yazılan soruyu sürgü ayarlarına çevirir (Gemini) |
+| [`api/index.py`](api/index.py) | Ekranın kullandığı FastAPI uçları |
+
+## Yapay zekâ nerede, nerede değil?
+
+**Var:** soru kutusunda. "Faiz 5 puan düşse ama mevduat faizi yarısı kadar inse?" cümlesini Gemini iki ayara çevirir: faiz −5, mevduat %50. Ayarları kod denetler, hesabı kod yapar, ne anladığı ekranda yazar.
+
+**Yok:** sonucun açıklamasında. Önce onu da Gemini'ye yazdırdım. Sayıları kod yerleştirdiği halde bir denemede sebebi yanlış anlattı: faiz düşünce mevduatın "yüksek getiriyi sürdürdüğü" için geliri artırdığını yazdı. Oysa banka mevduata daha az faiz ödüyor. Sebep zaten hesaptan çıktığı için açıklamayı artık kod yazıyor.
+
+Ücretsiz modeller sık sık "yoğunum" dediği için sırayla üç model deneniyor. Hiçbiri cevap vermezse sürgüler çalışmaya devam ediyor.
 
 ## Veride çıkan sorunlar
 
@@ -77,6 +87,8 @@ Python 3.12+, Node 22 ve pnpm gerekir. İki ayrı terminalde:
 pip install fastapi uvicorn
 uvicorn api.index:app --reload      # API dokümanı: localhost:8000/api/py/docs
 ```
+
+Soru kutusu için API'yi başlatmadan önce `GEMINI_API_KEY` ortam değişkenini tanımla. Olmadan da sürgüler çalışır.
 
 ```bash
 pnpm install

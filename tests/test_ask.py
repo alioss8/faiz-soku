@@ -34,6 +34,11 @@ def test_deposit_move_uses_the_rate_on_the_screen():
     assert to_changes(answer(mevduat_degisimi=-3.5), shock_bp=-700) == {"deposit_beta": 0.5}
 
 
+def test_unchanged_deposits_are_plain_zero():
+    changes = to_changes(answer(mevduat_degisimi=0), shock_bp=-700)
+    assert str(changes["deposit_beta"]) == "0.0"
+
+
 @pytest.mark.parametrize(
     ("boxes", "message"),
     [
