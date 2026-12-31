@@ -152,6 +152,15 @@ button[aria-pressed="true"] {
   outline-offset: 2px;
 }
 
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.comment {
+  max-width: 75ch;
+}
+
 .presets {
   display: flex;
   flex-wrap: wrap;

@@ -2,9 +2,10 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 
 from faizsoku.bank import Assumptions, Bulletin
+from faizsoku.comment import write_comment
 from faizsoku.scenario import run
 from faizsoku.store import connect_readonly, latest_period
 
@@ -15,7 +16,8 @@ DEFAULTS = Assumptions()
 app = FastAPI(title="Faiz Şoku", docs_url="/api/py/docs", openapi_url="/api/py/openapi.json")
 
 
-@app.get("/api/py/senaryo")
+
+
 def scenario(
     shock_bp: Annotated[int, Query(ge=-2000, le=2000, description="Faiz değişimi, baz puan")] = 0,
     deposit_beta: Annotated[float, Query(ge=0, le=1.2)] = DEFAULTS.deposit_beta,
@@ -34,3 +36,21 @@ def scenario(
         return run(Bulletin(db, GROUP, latest_period(db, GROUP)), shock_bp, assumptions)
     finally:
         db.close()
+
+
+Scenario = Annotated[dict, Depends(scenario)]
+
+
+@app.get("/api/py/senaryo")
+def get_scenario(result: Scenario) -> dict:
+    return result
+
+
+@app.get("/api/py/yorum")
+def get_comment(result: Scenario, response: Response) -> dict:
+    if round(result["change"], 1) == 0:
+        raise HTTPException(422, "Bu senaryoda anlatılacak bir değişim yok")
+    comment = write_comment(result)
+    # Aynı senaryo için Gemini'ye günde bir kez gidilir; cevap gelmediyse birazdan yeniden denenir
+    response.headers["Cache-Control"] = f"public, s-maxage={86400 if comment['model'] else 60}"
+    return comment

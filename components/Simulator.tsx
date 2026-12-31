@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Comment } from "@/components/Comment";
 import { ItemBars } from "@/components/ItemBars";
 import { MonthlyColumns } from "@/components/MonthlyColumns";
 import { Slider } from "@/components/Slider";
@@ -129,6 +130,9 @@ export function Simulator() {
           </section>
         </div>
       )}
+
+      {/* key: senaryo değişince eski yorum ekranda kalmasın */}
+      {result && result.change !== 0 && <Comment key={JSON.stringify(inputs)} inputs={inputs} />}
 
       <section className="card">
         <div className="title-row">
