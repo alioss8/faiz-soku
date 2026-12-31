@@ -6,6 +6,7 @@ import { ItemBars } from "@/components/ItemBars";
 import { MonthlyColumns } from "@/components/MonthlyColumns";
 import { Slider } from "@/components/Slider";
 import { percent, periodName, plain, points, signed } from "@/lib/format";
+import { countOnce } from "@/lib/stats";
 import { DEFAULTS, fetchScenario, type Inputs, MARKET_EXPECTATION_BP, type Scenario } from "@/lib/scenario";
 
 const PRESETS = [
@@ -43,7 +44,10 @@ export function Simulator() {
     };
   }, [inputs]);
 
-  const set = (key: keyof Inputs) => (value: number) => setInputs((old) => ({ ...old, [key]: value }));
+  const set = (key: keyof Inputs) => (value: number) => {
+    countOnce("surgu");
+    setInputs((old) => ({ ...old, [key]: value }));
+  };
   const touched = (Object.keys(DEFAULTS) as (keyof Inputs)[]).some(
     (key) => key !== "shock_bp" && inputs[key] !== DEFAULTS[key],
   );
@@ -251,7 +255,8 @@ export function Simulator() {
       )}
 
       <footer>
-        Öğrenme amaçlı bir model, yatırım tavsiyesi değildir. <a href="https://github.com/alioss8/faiz-soku">Kod</a> ·{" "}
+        Öğrenme amaçlı bir model, yatırım tavsiyesi değildir. Ziyaretler ve kutunun kullanımı isimsiz sayılıyor, sorunun
+        metni sayaca gitmiyor. <a href="https://github.com/alioss8/faiz-soku">Kod</a> ·{" "}
         <a href="https://www.aliosmanilik.dev">Ali Osman Ilık</a>
       </footer>
     </main>

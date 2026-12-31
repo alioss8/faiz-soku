@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bar, domain } from "./chart";
 import { percent, periodName, points, signed } from "./format";
 import { describe as describeReading } from "./reading";
+import { isIgnored } from "./stats";
 
 describe("sayı yazımı", () => {
   it("artı ve eksiyi açıkça yazar", () => {
@@ -35,5 +36,18 @@ describe("çubuklar", () => {
   });
   it("hepsi sıfırken bölme hatası vermez", () => {
     expect(bar(0, domain([0, 0]))).toEqual({ start: 50, size: 0, zero: 50 });
+  });
+});
+
+describe("ziyaret sayacı", () => {
+  it("?sayma ile gelen tarayıcıyı bir daha saymaz", () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    };
+    expect(isIgnored("", storage)).toBe(false);
+    expect(isIgnored("?sayma", storage)).toBe(true);
+    expect(isIgnored("", storage)).toBe(true);
   });
 });
