@@ -2,7 +2,8 @@
 
 import { type FormEvent, useState } from "react";
 import { describe } from "@/lib/reading";
-import { type Inputs, type Reading, readQuestion } from "@/lib/scenario";
+import { type Inputs, QuestionError, type Reading, readQuestion } from "@/lib/scenario";
+import { count } from "@/lib/stats";
 
 const EXAMPLES = [
   "Faiz 5 puan düşse ama mevduat faizi yarısı kadar inse?",
@@ -27,8 +28,11 @@ export function Ask({ shockBp, onRead }: Props) {
       const reading = await readQuestion(text, shockBp);
       onRead(reading.changes);
       setState({ status: "done", ...reading });
+      count("soru/anlasildi");
     } catch (error) {
-      setState({ status: "failed", message: error instanceof Error ? error.message : "Soru okunamadı." });
+      const known = error instanceof QuestionError;
+      setState({ status: "failed", message: known ? error.message : "Soru okunamadı. Sürgüleri kullanabilirsin." });
+      count(known && error.unclear ? "soru/anlasilmadi" : "soru/cevap-yok");
     }
   };
 

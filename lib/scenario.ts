@@ -45,13 +45,24 @@ export async function fetchScenario(inputs: Inputs, signal?: AbortSignal): Promi
 
 export type Reading = { changes: Partial<Inputs>; partial: boolean };
 
-/** Soru okunamazsa kullanıcıya gösterilecek metinle hata fırlatır. */
+/** Metni kullanıcıya gösterilir. `unclear`: sorun soruda. Değilse model cevap vermemiştir. */
+export class QuestionError extends Error {
+  constructor(
+    message: string,
+    readonly unclear: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Soru okunamazsa QuestionError fırlatır. */
 export async function readQuestion(question: string, shock_bp: number): Promise<Reading> {
   const query = new URLSearchParams({ question: question.trim(), shock_bp: String(shock_bp) });
   const response = await fetch(`/api/py/soru?${query}`);
   const body = await response.json();
   if (!response.ok) {
-    throw new Error(typeof body.detail === "string" ? body.detail : "Soruyu 3 ile 300 harf arasında yaz.");
+    const message = typeof body.detail === "string" ? body.detail : "Soruyu 3 ile 300 harf arasında yaz.";
+    throw new QuestionError(message, response.status < 500);
   }
   return body;
 }
