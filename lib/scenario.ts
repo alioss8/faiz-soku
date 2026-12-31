@@ -35,9 +35,14 @@ export const DEFAULTS: Inputs = {
   commercial_term: 6,
 };
 
-export async function fetchScenario(inputs: Inputs, signal?: AbortSignal): Promise<Scenario> {
+async function get<T>(path: string, inputs: Inputs, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams(Object.entries(inputs).map(([k, v]) => [k, String(v)]));
-  const response = await fetch(`/api/py/senaryo?${query}`, { signal });
+  const response = await fetch(`/api/py/${path}?${query}`, { signal });
   if (!response.ok) throw new Error(`API ${response.status} döndü`);
   return response.json();
 }
+
+export const fetchScenario = (inputs: Inputs, signal?: AbortSignal) => get<Scenario>("senaryo", inputs, signal);
+
+export const fetchComment = (inputs: Inputs, signal?: AbortSignal) =>
+  get<{ sentences: string[] }>("yorum", inputs, signal);
